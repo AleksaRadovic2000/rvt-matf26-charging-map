@@ -9,6 +9,9 @@ if (endpoint !== "http://ministack:4566") {
 
 const bucket = "ev-chargers-web-local";
 const files = {
+  "api.js": "text/javascript",
+  "map.js": "text/javascript",
+  "results.js": "text/javascript",
   "app.js": "text/javascript",
   "style.css": "text/css",
   "index.html": "text/html",

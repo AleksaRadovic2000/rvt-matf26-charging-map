@@ -203,6 +203,17 @@ button:hover {
   border-radius: 0 0 9px 9px;
 }
 
+.charger-cluster {
+  display: grid;
+  place-items: center;
+  background: #24483c;
+  color: white;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px #172e2240;
+  font: 700 15px/1 system-ui, sans-serif;
+}
+
 .charger-pin {
   display: grid;
   justify-items: center;

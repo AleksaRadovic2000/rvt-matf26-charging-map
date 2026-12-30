@@ -9,7 +9,19 @@ L.control.zoom({ zoomInTitle: "Uvećaj mapu", zoomOutTitle: "Umanji mapu" }).add
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
 }).addTo(map);
-const markers = L.featureGroup().addTo(map);
+const markers = (L.markerClusterGroup ? L.markerClusterGroup({
+  maxClusterRadius: 42,
+  showCoverageOnHover: false,
+  animate: false,
+  iconCreateFunction(cluster) {
+    const count = cluster.getChildCount();
+    return L.divIcon({
+      className: "charger-cluster",
+      html: `<span aria-label="Broj punjača u grupi: ${count}">${count}</span>`,
+      iconSize: [40, 40],
+    });
+  },
+}) : L.featureGroup()).addTo(map);
 const pin = L.divIcon({
   className: "charger-pin",
   iconSize: [28, 34],

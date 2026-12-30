@@ -16,6 +16,24 @@
           <input id="town" type="search" placeholder="Unesite grad" enterkeyhint="search" />
         </label>
         <button type="submit">Pretraži</button>
+        <div class="filters">
+          <label>Verifikacija
+            <select id="verification">
+              <option value="">Svi statusi</option>
+              <option value="verified">Verifikovan</option>
+              <option value="unverified">Nije verifikovan</option>
+              <option value="unknown">Nepoznat status</option>
+            </select>
+          </label>
+          <label>Evidentirani priključci
+            <select id="min-connectors">
+              <option value="">Bez minimuma</option>
+              <option value="1">1+</option>
+              <option value="2">2+</option>
+              <option value="4">4+</option>
+            </select>
+          </label>
+        </div>
       </form>
       <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
     </header>

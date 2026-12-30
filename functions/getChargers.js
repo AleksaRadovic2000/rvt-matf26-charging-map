@@ -18,21 +18,36 @@ function toCharger(item) {
   };
 }
 
-async function readChargers(input) {
+async function readChargers(input, verification, minimum) {
   const town = normalizeTown(input);
   // A search such as "Municipality" has no usable key, but is not a blank search.
   if (input.trim() && !town) return [];
+
+  const conditions = [];
+  const values = {};
+  if (verification === "unknown") {
+    conditions.push("attribute_not_exists(isRecentlyVerified)");
+  } else if (verification) {
+    conditions.push("isRecentlyVerified = :verified");
+    values[":verified"] = verification === "verified";
+  }
+  if (minimum !== undefined) {
+    conditions.push("connectorCount >= :minimum");
+    values[":minimum"] = Number(minimum);
+  }
+  if (town) values[":town"] = town;
 
   const chargers = [];
   let lastKey;
   do {
     const params = { TableName: TABLE_NAME, ExclusiveStartKey: lastKey };
+    if (conditions.length) params.FilterExpression = conditions.join(" AND ");
+    if (Object.keys(values).length) params.ExpressionAttributeValues = values;
     const command = town
       ? new QueryCommand({
           ...params,
           IndexName: "TownIndex",
           KeyConditionExpression: "town = :town",
-          ExpressionAttributeValues: { ":town": town },
         })
       : new ScanCommand(params);
 
@@ -46,6 +61,15 @@ async function readChargers(input) {
 
 export async function handler(event) {
   try {
+    const { town = "", verification, minConnectors } = event.queryStringParameters ?? {};
+    if (verification !== undefined && !["verified", "unverified", "unknown"].includes(verification)) {
+      return jsonResponse(400, { message: "Nepoznat status verifikacije." });
+    }
+    if (minConnectors !== undefined &&
+        (!/^[1-9]\d*$/.test(minConnectors) || !Number.isSafeInteger(Number(minConnectors)))) {
+      return jsonResponse(400, { message: "Minimum priključaka mora biti pozitivan ceo broj." });
+    }
+
     const { Item } = await db.send(new GetCommand({
       TableName: SYNC_STATUS_TABLE_NAME,
       Key: SYNC_STATUS_KEY,
@@ -55,7 +79,7 @@ export async function handler(event) {
 
     // Hide partial writes until the first full import succeeds.
     const chargers = dataStatus === "ready"
-      ? await readChargers(event.queryStringParameters?.town ?? "")
+      ? await readChargers(town, verification, minConnectors)
       : [];
     return jsonResponse(200, { dataStatus, count: chargers.length, chargers });
   } catch (error) {

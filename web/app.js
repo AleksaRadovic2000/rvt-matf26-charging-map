@@ -103,7 +103,7 @@ function popupFor(charger) {
   return details;
 }
 
-function showChargers(data, town) {
+function showChargers(data, town, filtered) {
   markers.clearLayers();
   if (data.dataStatus === "initializing") {
     showStatus("Podaci se prvi put učitavaju. Osvežite stranicu za nekoliko minuta.", "loading");
@@ -118,7 +118,7 @@ function showChargers(data, town) {
   }
   if (data.count === 0) {
     const message = town ? "Nema punjača za uneti grad." : "Nema punjača za prikaz.";
-    showStatus(`0 · ${message}`, "empty");
+    showStatus(filtered ? "0 · Nema punjača za izabrane filtere." : `0 · ${message}`, "empty");
     map.fitBounds(SERBIA);
     return;
   }
@@ -171,12 +171,17 @@ async function loadChargers(town) {
     // Accept both the API base address and the full endpoint printed by npm run url.
     const path = url.pathname.replace(/\/+$/, "");
     url.pathname = path.endsWith("/chargers") ? path : path + "/chargers";
-    url.search = town ? new URLSearchParams({ town }) : "";
+    url.search = "";
+    if (town) url.searchParams.set("town", town);
+    const verification = document.querySelector("#verification").value;
+    const minimum = document.querySelector("#min-connectors").value;
+    if (verification) url.searchParams.set("verification", verification);
+    if (minimum) url.searchParams.set("minConnectors", minimum);
 
     const response = await fetch(url, { signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    if (!signal.aborted) showChargers(data, town);
+    if (!signal.aborted) showChargers(data, town, Boolean(verification || minimum));
   } catch (error) {
     if (signal.aborted) return;
     markers.clearLayers();

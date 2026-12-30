@@ -36,6 +36,14 @@ Opcija za izvršavanje skripte važi samo za taj PowerShell proces. Skripta redo
 3. Postavlja resurse iz `serverless.yml`. Uspešan deploy automatski pokreće prvi uvoz čim postoje tabele i Lambda. Ako OCM ne odgovori, sajt se ipak postavlja. Mapa prikazuje „Podaci još nisu dostupni. Osvežite stranicu za nekoliko minuta.“ Zakazana sinhronizacija ponovo pokušava za pet minuta.
 4. Postavlja fajlove iz `web/` na S3 i ispisuje red **Open** sa adresom koja uključuje aktuelni API. Otvori ceo link u pregledaču. Za proveru upiši **Novi Sad** i klikni **Pretraži**.
 
+## Filteri punjača
+
+Izaberi verifikaciju i najmanji broj evidentiranih priključaka, pa klikni **Pretraži**. Prazno polje grada obuhvata celu Srbiju. Izborom „Svi statusi“ i „Bez minimuma“ uklanjaš oba filtera.
+
+Primer kombinovanog upita je `GET /chargers?town=Novi+Sad&verification=verified&minConnectors=2`. Svi parametri su opcioni. Parametar `verification` prihvata `verified`, `unverified` i `unknown`, a `minConnectors` pozitivan ceo broj. Neispravna vrednost vraća HTTP 400. Delimičan zbir prolazi filter ako već evidentirane količine dostižu minimum.
+
+Lambda prosleđuje uslove DynamoDB-u kroz `FilterExpression`. Za grad koristi `Query` nad indeksom `TownIndex`, a za celu Srbiju `Scan`. DynamoDB primenjuje filter nakon čitanja svake stranice. API prolazi kroz sve stranice pre izračunavanja ukupnog broja rezultata.
+
 ## Logovi i ponovno pokretanje
 
 Ako neki korak prekine pokretanje, pogledaj naslov koraka i grešku iznad njega. Za grešku pri uvozu pogledaj log prve Lambde, a za grešku pri pretrazi log druge. Tabele, funkcije i bucket možeš pregledati u [StackDeck-u](http://localhost:4577).

@@ -22,12 +22,33 @@ const markers = (L.markerClusterGroup ? L.markerClusterGroup({
     });
   },
 }) : L.featureGroup()).addTo(map);
-const pin = L.divIcon({
-  className: "charger-pin",
-  iconSize: [28, 34],
-  iconAnchor: [14, 33],
-  popupAnchor: [0, -31],
-});
+const verificationLabels = {
+  verified: "Verifikovan",
+  unverified: "Nije verifikovan",
+  unknown: "Nepoznat status",
+};
+
+const pins = {};
+for (const status of Object.keys(verificationLabels)) {
+  pins[status] = L.divIcon({
+    className: `charger-pin ${status}`,
+    iconSize: [28, 34],
+    iconAnchor: [14, 33],
+    popupAnchor: [0, -31],
+  });
+}
+
+const legend = L.control({ position: "bottomleft" });
+legend.onAdd = () => {
+  const box = L.DomUtil.create("div", "verification-legend");
+  L.DomUtil.create("strong", "", box).textContent = "Status verifikacije";
+  for (const [status, label] of Object.entries(verificationLabels)) {
+    L.DomUtil.create("div", status, box).textContent = label;
+  }
+  L.DomEvent.disableClickPropagation(box);
+  return box;
+};
+legend.addTo(map);
 
 function sizePins() {
   map.getContainer().classList.toggle("overview", map.getZoom() < 10);
@@ -104,7 +125,12 @@ function showChargers(data, town) {
 
   for (const charger of data.chargers) {
     const title = charger.title ?? `Punjač ${charger.chargerId}`;
-    L.marker([charger.latitude, charger.longitude], { icon: pin, title })
+    const verified = charger.isRecentlyVerified;
+    const status = verified == null ? "unknown" : verified ? "verified" : "unverified";
+    L.marker([charger.latitude, charger.longitude], {
+      icon: pins[status],
+      title: `${title} · ${verificationLabels[status]}`,
+    })
       .bindPopup(() => popupFor(charger), {
         className: "charger-popup",
         maxWidth: 290,

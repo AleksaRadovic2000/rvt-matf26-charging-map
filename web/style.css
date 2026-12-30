@@ -203,6 +203,29 @@ button:hover {
   border-radius: 0 0 9px 9px;
 }
 
+.verified { --pin-color: var(--green); }
+.unverified { --pin-color: #ac580d; }
+.unknown { --pin-color: #65717c; }
+
+.verification-legend {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 2px 8px #172e2233;
+  font: 12px/1.5 system-ui, sans-serif;
+}
+
+.verification-legend div::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--pin-color);
+}
+
 .charger-cluster {
   display: grid;
   place-items: center;
@@ -226,7 +249,7 @@ button:hover {
   position: absolute;
   width: 28px;
   height: 28px;
-  background: var(--green);
+  background: var(--pin-color);
   border: 2px solid white;
   border-radius: 50% 50% 50% 3px;
   transform: rotate(45deg);
@@ -253,7 +276,7 @@ button:hover {
 
 .charger-pin:hover::before,
 .charger-pin:focus-visible::before {
-  background: #003d2a;
+  filter: brightness(0.85);
 }
 
 .charger-popup .leaflet-popup-content {

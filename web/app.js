@@ -103,7 +103,46 @@ function popupFor(charger) {
   return details;
 }
 
+const mode = document.querySelector("#mode");
+const radius = document.querySelector("#radius");
+const nearbyList = document.querySelector("#near-list");
+const locationNote = document.querySelector("#location-note");
+const selection = L.layerGroup().addTo(map);
+const distanceFormat = new Intl.NumberFormat("sr-Latn", { maximumFractionDigits: 1 });
+let center;
+let locationRequest = 0;
+
+function searchNear(point) {
+  locationRequest++;
+  locationNote.textContent = "";
+  center = point;
+  selection.clearLayers();
+  const circle = L.circle(center, {
+    radius: Number(radius.value) * 1000, color: "#1265b0", weight: 2, fillOpacity: 0.08, interactive: false,
+  }).addTo(selection);
+  L.circleMarker(center, { radius: 5, color: "white", fillColor: "#1265b0", fillOpacity: 1, interactive: false }).addTo(selection);
+  map.fitBounds(circle.getBounds(), { padding: [16, 16], animate: false });
+  loadChargers("");
+}
+
+function addNearbyResult(charger, marker) {
+  const item = document.createElement("li");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = `${charger.title ?? charger.chargerId} · ${distanceFormat.format(charger.distanceKm)} km`;
+  button.addEventListener("click", () => {
+    if (markers.zoomToShowLayer) markers.zoomToShowLayer(marker, () => marker.openPopup());
+    else {
+      map.panTo(marker.getLatLng());
+      marker.openPopup();
+    }
+  });
+  item.append(button);
+  nearbyList.append(item);
+}
+
 function showChargers(data, town, filtered) {
+  nearbyList.replaceChildren();
   markers.clearLayers();
   if (data.dataStatus === "initializing") {
     showStatus("Podaci se prvi put učitavaju. Osvežite stranicu za nekoliko minuta.", "loading");
@@ -119,7 +158,8 @@ function showChargers(data, town, filtered) {
   if (data.count === 0) {
     const message = town ? "Nema punjača za uneti grad." : "Nema punjača za prikaz.";
     showStatus(filtered ? "0 · Nema punjača za izabrane filtere." : `0 · ${message}`, "empty");
-    map.fitBounds(SERBIA);
+    if (center) showStatus("0 · Nema punjača za izabrani krug i filtere.", "empty");
+    else map.fitBounds(SERBIA);
     return;
   }
 
@@ -127,7 +167,7 @@ function showChargers(data, town, filtered) {
     const title = charger.title ?? `Punjač ${charger.chargerId}`;
     const verified = charger.isRecentlyVerified;
     const status = verified == null ? "unknown" : verified ? "verified" : "unverified";
-    L.marker([charger.latitude, charger.longitude], {
+    const marker = L.marker([charger.latitude, charger.longitude], {
       icon: pins[status],
       title: `${title} · ${verificationLabels[status]}`,
     })
@@ -139,6 +179,7 @@ function showChargers(data, town, filtered) {
         autoPanPaddingBottomRight: [12, 12],
       })
       .addTo(markers);
+    if (center) addNearbyResult(charger, marker);
   }
 
   const count = data.chargers.length;
@@ -148,6 +189,7 @@ function showChargers(data, town, filtered) {
     other: `Prikazano ${count} punjača`,
   };
   showStatus(messages[plurals.select(count)], "ready");
+  if (center) return;
   const bounds = markers.getBounds();
   if (!town) bounds.extend(SERBIA);
   map.fitBounds(bounds, { padding: [36, 42], maxZoom: 16, animate: false });
@@ -172,6 +214,12 @@ async function loadChargers(town) {
     const path = url.pathname.replace(/\/+$/, "");
     url.pathname = path.endsWith("/chargers") ? path : path + "/chargers";
     url.search = "";
+    if (center) {
+      url.pathname += "/nearby";
+      url.searchParams.set("lat", center.lat);
+      url.searchParams.set("lon", center.lng);
+      url.searchParams.set("radiusKm", radius.value);
+    }
     if (town) url.searchParams.set("town", town);
     const verification = document.querySelector("#verification").value;
     const minimum = document.querySelector("#min-connectors").value;
@@ -185,6 +233,7 @@ async function loadChargers(town) {
   } catch (error) {
     if (signal.aborted) return;
     markers.clearLayers();
+    nearbyList.replaceChildren();
     showStatus("Greška pri učitavanju podataka. Pokušajte ponovo.", "error");
     console.error("Could not load chargers", error.message);
   }
@@ -193,7 +242,46 @@ async function loadChargers(town) {
 searchForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (window.matchMedia("(pointer: coarse)").matches) townInput.blur();
-  loadChargers(townInput.value.trim());
+  if (mode.value === "town") loadChargers(townInput.value.trim());
+  else if (center) searchNear(center);
+});
+
+mode.addEventListener("change", () => {
+  const near = mode.value === "nearby";
+  activeRequest?.abort();
+  locationRequest++;
+  center = null;
+  selection.clearLayers();
+  markers.clearLayers();
+  nearbyList.replaceChildren();
+  locationNote.textContent = "";
+  document.querySelector(".town-field").hidden = near;
+  document.querySelector("#near-controls").hidden = !near;
+  document.querySelector("#near-panel").hidden = !near;
+  document.querySelector("#workspace").classList.toggle("with-nearby", near);
+  map.invalidateSize();
+  if (near) {
+    map.fitBounds(SERBIA);
+    showStatus("Kliknite na mapu ili izaberite svoju lokaciju.", "ready");
+  } else loadChargers(townInput.value.trim());
+});
+
+map.on("click", event => {
+  if (mode.value === "nearby") searchNear(event.latlng.wrap());
+});
+radius.addEventListener("change", () => {
+  if (center) searchNear(center);
+});
+document.querySelector("#locate").addEventListener("click", () => {
+  const request = ++locationRequest;
+  const unavailable = () => {
+    if (request === locationRequest) locationNote.textContent = "Lokacija nije dostupna. Izaberite tačku na mapi.";
+  };
+  if (!navigator.geolocation) return unavailable();
+  locationNote.textContent = "Traženje lokacije…";
+  navigator.geolocation.getCurrentPosition(position => {
+    if (request === locationRequest) searchNear(L.latLng(position.coords.latitude, position.coords.longitude));
+  }, unavailable, { timeout: 10000 });
 });
 
 loadChargers("");

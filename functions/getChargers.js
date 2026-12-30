@@ -59,9 +59,22 @@ async function readChargers(input, verification, minimum) {
   return chargers;
 }
 
+function findNearbyChargers(chargers, latitude, longitude, radiusKm) {
+  const rad = Math.PI / 180;
+  const results = [];
+  for (const charger of chargers) {
+    const a = Math.sin((charger.latitude - latitude) * rad / 2) ** 2
+      + Math.cos(latitude * rad) * Math.cos(charger.latitude * rad)
+      * Math.sin((charger.longitude - longitude) * rad / 2) ** 2;
+    const distanceKm = 2 * 6371 * Math.asin(Math.sqrt(Math.min(1, a)));
+    if (distanceKm <= radiusKm) results.push({ ...charger, distanceKm });
+  }
+  return results.sort((a, b) => a.distanceKm - b.distanceKm);
+}
+
 export async function handler(event) {
   try {
-    const { town = "", verification, minConnectors } = event.queryStringParameters ?? {};
+    const { town = "", verification, minConnectors, lat, lon, radiusKm } = event.queryStringParameters ?? {};
     if (verification !== undefined && !["verified", "unverified", "unknown"].includes(verification)) {
       return jsonResponse(400, { message: "Nepoznat status verifikacije." });
     }
@@ -70,6 +83,13 @@ export async function handler(event) {
       return jsonResponse(400, { message: "Minimum priključaka mora biti pozitivan ceo broj." });
     }
 
+    const nearby = event.routeKey === "GET /chargers/nearby" ||
+      (event.rawPath ?? event.path ?? "").endsWith("/chargers/nearby");
+    if (nearby && (!lat?.trim() || !lon?.trim() ||
+        !(Math.abs(Number(lat)) <= 90 && Math.abs(Number(lon)) <= 180) ||
+        !["10", "20", "30", "50"].includes(radiusKm))) {
+      return jsonResponse(400, { message: "Potrebne su ispravne koordinate i poluprečnik od 10, 20, 30 ili 50 km." });
+    }
     const { Item } = await db.send(new GetCommand({
       TableName: SYNC_STATUS_TABLE_NAME,
       Key: SYNC_STATUS_KEY,
@@ -78,9 +98,10 @@ export async function handler(event) {
     const dataStatus = Item?.dataStatus ?? "initializing";
 
     // Hide partial writes until the first full import succeeds.
-    const chargers = dataStatus === "ready"
-      ? await readChargers(town, verification, minConnectors)
+    let chargers = dataStatus === "ready"
+      ? await readChargers(nearby ? "" : town, verification, minConnectors)
       : [];
+    if (nearby) chargers = findNearbyChargers(chargers, Number(lat), Number(lon), Number(radiusKm));
     return jsonResponse(200, { dataStatus, count: chargers.length, chargers });
   } catch (error) {
     console.error("Could not load chargers", error.name);

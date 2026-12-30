@@ -75,6 +75,9 @@ functions:
       - httpApi:
           path: /chargers
           method: get
+      - httpApi:
+          path: /chargers/nearby
+          method: get
 
 resources:
   Resources:

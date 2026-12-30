@@ -44,6 +44,12 @@ Primer kombinovanog upita je `GET /chargers?town=Novi+Sad&verification=verified&
 
 Lambda prosleđuje uslove DynamoDB-u kroz `FilterExpression`. Za grad koristi `Query` nad indeksom `TownIndex`, a za celu Srbiju `Scan`. DynamoDB primenjuje filter nakon čitanja svake stranice. API prolazi kroz sve stranice pre izračunavanja ukupnog broja rezultata.
 
+## Punjači u blizini
+
+Izaberi „U blizini“, odaberi 10, 20, 30 ili 50 km i klikni na mapu ili na „Moja lokacija“. Promena poluprečnika zadržava centar. Lista prikazuje udaljenost vazdušnom linijom i otvara marker klikom na naziv.
+
+Ruta `GET /chargers/nearby?lat=44.81&lon=20.46&radiusKm=10` koristi postojeću Lambdu i iste opcione filtere kao pretraga po gradu. Lambda čita lokalnu DynamoDB tabelu, računa udaljenost Haversine formulom i vraća zapise unutar kruga sortirane po `distanceKm`.
+
 ## Logovi i ponovno pokretanje
 
 Ako neki korak prekine pokretanje, pogledaj naslov koraka i grešku iznad njega. Za grešku pri uvozu pogledaj log prve Lambde, a za grešku pri pretrazi log druge. Tabele, funkcije i bucket možeš pregledati u [StackDeck-u](http://localhost:4577).

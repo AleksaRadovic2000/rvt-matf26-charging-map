@@ -11,6 +11,16 @@
     <header>
       <h1><span class="logo" aria-hidden="true"></span>EV punjači u Srbiji</h1>
       <form id="search" role="search" aria-label="Pretraga punjača po gradu">
+        <label class="mode-field">Pretraga
+          <select id="mode"><option value="town">Po gradu</option><option value="nearby">U blizini</option></select>
+        </label>
+        <div id="near-controls" hidden>
+          <label>Poluprečnik
+            <select id="radius"><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select>
+          </label>
+          <button type="button" id="locate">Moja lokacija</button>
+          <span id="location-note" role="status"></span>
+        </div>
         <label class="town-field">
           <span class="visually-hidden">Naziv grada</span>
           <input id="town" type="search" placeholder="Unesite grad" enterkeyhint="search" />
@@ -38,7 +48,13 @@
       <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
     </header>
 
-    <main id="map" aria-label="Mapa punjača za električna vozila u Srbiji"></main>
+    <main id="workspace">
+      <div id="map" aria-label="Mapa punjača za električna vozila u Srbiji"></div>
+      <aside id="near-panel" hidden>
+        <h2>Punjači u krugu</h2>
+        <ol id="near-list"></ol>
+      </aside>
+    </main>
 
     <footer>
       Podaci: <a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map</a>

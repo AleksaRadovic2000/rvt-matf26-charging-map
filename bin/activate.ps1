@@ -1,5 +1,3 @@
-# Makes `node`, `npm`, `npx` and `sls` in this PowerShell window run inside Docker.
-#
 #   Usage (from the project root):  .\bin\activate.ps1
 #   Undo:                           close the window
 #

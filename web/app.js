@@ -1,36 +1,156 @@
-// The page doesn't know where the API is: it comes from the address, ?api=http://...
 const API_URL = new URLSearchParams(location.search).get("api");
-const SERBIA_CENTER = [44.0165, 21.0059];
+const SERBIA = L.latLngBounds([42.2, 18.8], [46.2, 23.1]);
+const statusLine = document.querySelector("#status");
+const townInput = document.querySelector("#town");
+const searchForm = document.querySelector("#search");
 
-const status = document.querySelector("#status");
-
-// The map of Serbia, with OpenStreetMap tiles. The markers go into one group, so they are easy to clear.
-const map = L.map("map").setView(SERBIA_CENTER, 7);
+const map = L.map("map", { zoomControl: false, zoomSnap: 0.25 }).fitBounds(SERBIA);
+L.control.zoom({ zoomInTitle: "Uvećaj mapu", zoomOutTitle: "Umanji mapu" }).addTo(map);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  attribution: "&copy; OpenStreetMap contributors",
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
 }).addTo(map);
-const markers = L.layerGroup().addTo(map);
-
-// TODO: the popup for one charger: naziv, adresa, grad i poštanski broj, broj priključaka, verifikovan, ID.
-//       Write "N/A" when a value is missing. Use textContent, not innerHTML: the text comes from OCM.
-// const popupFor = (charger) => { ... };
-
-// TODO: one marker per charger, L.marker([latitude, longitude]).bindPopup(...).addTo(markers),
-//       zoom the map to them (map.fitBounds) and write "Prikazano N punjača" into status.
-// const showChargers = (data) => { ... };
-
-const loadChargers = async (town) => {
-  // TODO: GET `${API_URL}/chargers?town=...` with fetch, then showChargers(...) with the answer
-  status.textContent = `TODO: pretraga za "${town}" još nije napravljena`;
-};
-
-document.querySelector("#search").addEventListener("submit", (event) => {
-  event.preventDefault();
-  loadChargers(document.querySelector("#town").value).catch((error) => {
-    status.textContent = `Greška: ${error.message}. Detalji su u konzoli browsera.`;
-  });
+const markers = L.featureGroup().addTo(map);
+const pin = L.divIcon({
+  className: "charger-pin",
+  iconSize: [28, 34],
+  iconAnchor: [14, 33],
+  popupAnchor: [0, -31],
 });
 
-if (!API_URL) {
-  status.textContent = "Dodaj ?api=<URL iz npm run url> na kraj adrese stranice.";
+function sizePins() {
+  map.getContainer().classList.toggle("overview", map.getZoom() < 10);
 }
+map.on("zoomend", sizePins);
+sizePins();
+
+// Long status messages and the mobile keyboard can change the map's available height.
+new ResizeObserver(() => map.invalidateSize()).observe(map.getContainer());
+
+function showStatus(message, state) {
+  statusLine.textContent = message;
+  statusLine.dataset.state = state;
+}
+
+const plurals = new Intl.PluralRules("sr-Latn");
+
+function connectorText(charger) {
+  const count = charger.connectorCount;
+  if (count == null || !charger.connectorCountPartial) return count;
+
+  const forms = {
+    one: "evidentiran priključak",
+    few: "evidentirana priključka",
+    other: "evidentiranih priključaka",
+  };
+  return `${count} ${forms[plurals.select(count)]} · nepotpuni podaci`;
+}
+
+function popupFor(charger) {
+  const details = document.createElement("article");
+  const heading = document.createElement("h2");
+  heading.textContent = charger.title ?? "N/A";
+  const fields = document.createElement("dl");
+  const verified = charger.isRecentlyVerified;
+  const values = [
+    ["Adresa", charger.addressLine1],
+    ["Grad", charger.townRaw],
+    ["Poštanski broj", charger.postcode],
+    ["Broj priključaka", connectorText(charger)],
+    ["Verifikovan", verified == null ? null : verified ? "Da" : "Ne"],
+    ["OCM ID", charger.chargerId],
+  ];
+  for (const [label, value] of values) {
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const description = document.createElement("dd");
+    description.textContent = value ?? "N/A";
+    fields.append(term, description);
+  }
+  details.append(heading, fields);
+  return details;
+}
+
+function showChargers(data, town) {
+  markers.clearLayers();
+  if (data.dataStatus === "initializing") {
+    showStatus("Podaci se prvi put učitavaju. Osvežite stranicu za nekoliko minuta.", "loading");
+    return;
+  }
+  if (data.dataStatus === "initialImportFailed") {
+    showStatus("Podaci još nisu dostupni. Osvežite stranicu za nekoliko minuta.", "error");
+    return;
+  }
+  if (data.dataStatus !== "ready" || !Array.isArray(data.chargers) || data.count !== data.chargers.length) {
+    throw new Error("Unexpected charger response");
+  }
+  if (data.count === 0) {
+    const message = town ? "Nema punjača za uneti grad." : "Nema punjača za prikaz.";
+    showStatus(`0 · ${message}`, "empty");
+    map.fitBounds(SERBIA);
+    return;
+  }
+
+  for (const charger of data.chargers) {
+    const title = charger.title ?? `Punjač ${charger.chargerId}`;
+    L.marker([charger.latitude, charger.longitude], { icon: pin, title })
+      .bindPopup(() => popupFor(charger), {
+        className: "charger-popup",
+        maxWidth: 290,
+        maxHeight: map.getSize().y - 90,
+        autoPanPaddingTopLeft: [64, 12],
+        autoPanPaddingBottomRight: [12, 12],
+      })
+      .addTo(markers);
+  }
+
+  const count = data.chargers.length;
+  const messages = {
+    one: `Prikazan ${count} punjač`,
+    few: `Prikazana ${count} punjača`,
+    other: `Prikazano ${count} punjača`,
+  };
+  showStatus(messages[plurals.select(count)], "ready");
+  const bounds = markers.getBounds();
+  if (!town) bounds.extend(SERBIA);
+  map.fitBounds(bounds, { padding: [36, 42], maxZoom: 16, animate: false });
+}
+
+let activeRequest;
+
+async function loadChargers(town) {
+  if (!API_URL) {
+    showStatus("Dodaj ?api=<adresa API-ja> na kraj adrese stranice.", "error");
+    return;
+  }
+
+  activeRequest?.abort();
+  activeRequest = new AbortController();
+  const { signal } = activeRequest;
+  showStatus("Učitavanje punjača…", "loading");
+
+  try {
+    const url = new URL(API_URL);
+    // Accept both the API base address and the full endpoint printed by npm run url.
+    const path = url.pathname.replace(/\/+$/, "");
+    url.pathname = path.endsWith("/chargers") ? path : path + "/chargers";
+    url.search = town ? new URLSearchParams({ town }) : "";
+
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (!signal.aborted) showChargers(data, town);
+  } catch (error) {
+    if (signal.aborted) return;
+    markers.clearLayers();
+    showStatus("Greška pri učitavanju podataka. Pokušajte ponovo.", "error");
+    console.error("Could not load chargers", error.message);
+  }
+}
+
+searchForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (window.matchMedia("(pointer: coarse)").matches) townInput.blur();
+  loadChargers(townInput.value.trim());
+});
+
+loadChargers("");

@@ -1,5 +1,3 @@
-# Makes `node`, `npm`, `npx` and `sls` in this terminal run inside Docker.
-#
 #   Usage (bash/zsh, from the project root):  source bin/activate
 #   Undo:                                     deactivate_node
 if [ ! -f "bin/activate" ] || [ ! -f "docker-compose.yml" ]; then

@@ -1,0 +1,65 @@
+import { GetCommand, QueryCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
+import { db, TABLE_NAME, SYNC_STATUS_TABLE_NAME, SYNC_STATUS_KEY } from "./db.js";
+import { jsonResponse } from "./responses.js";
+import { normalizeTown } from "./towns.js";
+
+function toCharger(item) {
+  return {
+    chargerId: item.chargerId,
+    townRaw: item.townRaw ?? null,
+    title: item.title ?? null,
+    addressLine1: item.addressLine1 ?? null,
+    postcode: item.postcode ?? null,
+    latitude: item.latitude,
+    longitude: item.longitude,
+    connectorCount: item.connectorCount ?? null,
+    connectorCountPartial: item.connectorCountPartial,
+    isRecentlyVerified: item.isRecentlyVerified ?? null,
+  };
+}
+
+async function readChargers(input) {
+  const town = normalizeTown(input);
+  // A search such as "Municipality" has no usable key, but is not a blank search.
+  if (input.trim() && !town) return [];
+
+  const chargers = [];
+  let lastKey;
+  do {
+    const params = { TableName: TABLE_NAME, ExclusiveStartKey: lastKey };
+    const command = town
+      ? new QueryCommand({
+          ...params,
+          IndexName: "TownIndex",
+          KeyConditionExpression: "town = :town",
+          ExpressionAttributeValues: { ":town": town },
+        })
+      : new ScanCommand(params);
+
+    const page = await db.send(command);
+    for (const item of page.Items) chargers.push(toCharger(item));
+    lastKey = page.LastEvaluatedKey;
+  } while (lastKey);
+
+  return chargers;
+}
+
+export async function handler(event) {
+  try {
+    const { Item } = await db.send(new GetCommand({
+      TableName: SYNC_STATUS_TABLE_NAME,
+      Key: SYNC_STATUS_KEY,
+      ConsistentRead: true,
+    }));
+    const dataStatus = Item?.dataStatus ?? "initializing";
+
+    // Hide partial writes until the first full import succeeds.
+    const chargers = dataStatus === "ready"
+      ? await readChargers(event.queryStringParameters?.town ?? "")
+      : [];
+    return jsonResponse(200, { dataStatus, count: chargers.length, chargers });
+  } catch (error) {
+    console.error("Could not load chargers", error.name);
+    return jsonResponse(500, { message: "Greška pri učitavanju podataka. Pokušajte ponovo." });
+  }
+}

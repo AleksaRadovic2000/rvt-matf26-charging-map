@@ -1,6 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { BatchWriteCommand, DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
+
+import { normalizeTown } from "./towns.js";
 
 export const db = DynamoDBDocumentClient.from(new DynamoDBClient());
 export const TABLE_NAME = process.env.TABLE_NAME;
@@ -44,4 +46,69 @@ export async function setSyncStatus(dataStatus) {
     if (dataStatus === "initialImportFailed" && error.name === "ConditionalCheckFailedException") return;
     throw error;
   }
+}
+
+export async function getSyncStatus() {
+  const { Item } = await db.send(new GetCommand({
+    TableName: SYNC_STATUS_TABLE_NAME,
+    Key: SYNC_STATUS_KEY,
+    ConsistentRead: true,
+  }));
+  return Item?.dataStatus ?? "initializing";
+}
+
+function toCharger(item) {
+  return {
+    chargerId: item.chargerId,
+    townRaw: item.townRaw ?? null,
+    title: item.title ?? null,
+    addressLine1: item.addressLine1 ?? null,
+    postcode: item.postcode ?? null,
+    latitude: item.latitude,
+    longitude: item.longitude,
+    connectorCount: item.connectorCount ?? null,
+    connectorCountPartial: item.connectorCountPartial,
+    isRecentlyVerified: item.isRecentlyVerified ?? null,
+  };
+}
+
+export async function readChargers(input, verification, minimum) {
+  const town = normalizeTown(input);
+  // A search such as "Municipality" has no usable key, but is not a blank search.
+  if (input.trim() && !town) return [];
+
+  const conditions = [];
+  const values = {};
+  if (verification === "unknown") {
+    conditions.push("attribute_not_exists(isRecentlyVerified)");
+  } else if (verification) {
+    conditions.push("isRecentlyVerified = :verified");
+    values[":verified"] = verification === "verified";
+  }
+  if (minimum !== undefined) {
+    conditions.push("connectorCount >= :minimum");
+    values[":minimum"] = Number(minimum);
+  }
+  if (town) values[":town"] = town;
+
+  const chargers = [];
+  let lastKey;
+  do {
+    const params = { TableName: TABLE_NAME, ExclusiveStartKey: lastKey };
+    if (conditions.length) params.FilterExpression = conditions.join(" AND ");
+    if (Object.keys(values).length) params.ExpressionAttributeValues = values;
+    const command = town
+      ? new QueryCommand({
+          ...params,
+          IndexName: "TownIndex",
+          KeyConditionExpression: "town = :town",
+        })
+      : new ScanCommand(params);
+
+    const page = await db.send(command);
+    for (const item of page.Items) chargers.push(toCharger(item));
+    lastKey = page.LastEvaluatedKey;
+  } while (lastKey);
+
+  return chargers;
 }
